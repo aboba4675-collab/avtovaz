@@ -3,94 +3,107 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stars & TON Casino</title>
+    <title>Crypto Casino</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        body { font-family: Arial, sans-serif; background: #1a1a1a; color: white; text-align: center; padding: 20px; }
-        .balance-box { background: #2a2a2a; padding: 10px; border-radius: 10px; margin-bottom: 20px; }
-        .slots { font-size: 4rem; margin: 20px 0; letter-spacing: 10px; height: 80px; }
-        select, input, button { padding: 10px; margin: 10px; font-size: 1rem; border-radius: 5px; border: none; }
-        button { background: #248bcf; color: white; font-weight: bold; cursor: pointer; width: 80%; }
-        button:active { background: #1c6a9e; }
+        body { font-family: sans-serif; background: #1a1a1a; color: white; text-align: center; padding: 20px; }
+        .balance-card { background: #2a2a2a; padding: 15px; border-radius: 12px; margin-bottom: 20px; }
+        .slots { font-size: 3.5rem; margin: 25px 0; letter-spacing: 5px; }
+        .controls { margin: 20px 0; }
+        input, button { padding: 12px; font-size: 1rem; border-radius: 8px; border: none; }
+        input { width: 80px; text-align: center; background: #333; color: white; }
+        button { background: #248bcf; color: white; font-weight: bold; cursor: pointer; width: 60%; }
+        button:disabled { background: #555; cursor: not-allowed; }
     </style>
 </head>
 <body>
 
-    <h2>🎰 Crypto Slots Mini App</h2>
-    
-    <div class="balance-box">
-        <p>Ваша ставка и валюта:</p>
-        <select id="currency">
-            <option value="stars">Stars (★)</option>
-            <option value="ton">TON (💎)</option>
-            <option value="usd">USD ($)</option>
-        </select>
-        <input type="number" id="bet" value="10" min="1" style="width: 60px;">
+    <div class="balance-card">
+        <h3>💰 Баланс: <span id="balance">Загрузка...</span> Монет</h3>
     </div>
 
-    <div class="slots" id="slot-machine">🎰🎰🎰</div>
-    
-    <button id="spin-btn" onclick="spin()">Крутить!</button>
+    <div class="slots" id="slot-screen">🎰 🎰 🎰</div>
+
+    <div class="controls">
+        <label>Ставка: </label>
+        <input type="number" id="bet-input" value="10" min="1">
+    </div>
+
+    <button id="spin-btn" onclick="requestSpin()">Крутить!</button>
 
     <script>
         const tg = window.Telegram.WebApp;
-        tg.expand(); // Расширить на весь экран
+        tg.expand();
 
-        const emojis = ["🍎", "🍋", "🍒", "💎", "7️⃣"];
+        // ⚠️ ЗАМЕНИТЕ НА ВАШ URL ИЗ СЛЕДУЮЩЕГО ШАГА (Ngrok/LocalTunnel адрес бэкенда)
+        const BACKEND_URL = "https://ВАШ-АДРЕС-ИЗ-TERMUX.ngrok-free.app"; 
 
-        function spin() {
-            const bet = parseFloat(document.getElementById('bet').value);
-            const currency = document.getElementById('currency').value;
+        const userId = tg.initDataUnsafe?.user?.id || 0;
+
+        // Функция получения баланса с сервера при открытии
+        async def updateUIBalance() {
+            try {
+                let response = await fetch(`${BACKEND_URL}/get_profile?user_id=${userId}`);
+                let data = await response.json();
+                document.getElementById('balance').innerText = data.balance;
+            } catch (e) {
+                console.error("Ошибка сети", e);
+            }
+        }
+        updateUIBalance();
+
+        async function requestSpin() {
+            const bet = parseFloat(document.getElementById('bet-input').value);
             const btn = document.getElementById('spin-btn');
             
+            if (bet <= 0) return alert("Неверная ставка");
+
             btn.disabled = true;
-            let count = 0;
-            
-            // Анимация кручения
-            const interval = setInterval(() => {
-                document.getElementById('slot-machine').innerText = 
-                    emojis[Math.floor(Math.random() * emojis.length)] +
-                    emojis[Math.floor(Math.random() * emojis.length)] +
-                    emojis[Math.floor(Math.random() * emojis.length)];
-                count++;
-                if (count > 10) {
-                    clearInterval(interval);
-                    finalizeResult(bet, currency);
+
+            try {
+                // Отправляем запрос на бэкенд в Termux
+                let response = await fetch(`${BACKEND_URL}/spin`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: userId, bet: bet })
+                });
+
+                let result = await response.json();
+
+                if (result.error) {
+                    alert(result.error);
+                    btn.disabled = false;
+                    return;
                 }
-            }, 100);
-        }
 
-        function finalizeResult(bet, currency) {
-            // Генерируем финальный результат
-            const res1 = emojis[Math.floor(Math.random() * emojis.length)];
-            const res2 = emojis[Math.floor(Math.random() * emojis.length)];
-            const res3 = emojis[Math.floor(Math.random() * emojis.length)];
-            
-            document.getElementById('slot-machine').innerText = res1 + res2 + res3;
-            
-            let win = false;
-            let winMultiplier = 0;
+                // Запускаем визуальную анимацию кручения слотов
+                let count = 0;
+                const emojis = ["🍒", "🍋", "💎", "7️⃣"];
+                let interval = setInterval(() => {
+                    document.getElementById('slot-screen').innerText = 
+                        emojis[Math.floor(Math.random()*4)] + " " +
+                        emojis[Math.floor(Math.random()*4)] + " " +
+                        emojis[Math.floor(Math.random()*4)];
+                    count++;
+                    
+                    if (count > 12) {
+                        clearInterval(interval);
+                        // Показываем реальный результат, который посчитал сервер
+                        document.getElementById('slot-screen').innerText = result.combination;
+                        document.getElementById('balance').innerText = result.new_balance;
+                        
+                        if (result.win) {
+                            tg.HapticFeedback.notificationOccurred('success'); // Вибрация победы
+                        }
+                        btn.disabled = false;
+                    }
+                }, 100);
 
-            if (res1 === res2 && res2 === res3) {
-                win = true;
-                winMultiplier = res1 === "7️⃣" ? 10 : 5; // Три семёрки дают x10, остальное x5
-            } else if (res1 === res2 || res2 === res3 || res1 === res3) {
-                win = true;
-                winMultiplier = 1.5; // Две одинаковые дают x1.5
+            } catch (err) {
+                alert("Ошибка связи с сервером");
+                btn.disabled = false;
             }
-
-            // Отправляем данные обратно в бота
-            const data = {
-                bet: bet,
-                currency: currency,
-                win: win,
-                multiplier: winMultiplier
-            };
-            
-            tg.sendData(JSON.stringify(data)); // Отправка данных боту и закрытие приложения
-            document.getElementById('spin-btn').disabled = false;
         }
     </script>
 </body>
 </html>
-
